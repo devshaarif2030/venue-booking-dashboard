@@ -6,7 +6,7 @@ A booking dashboard for event venues. Client emails become enquiry cards, and yo
 
 **Live demo:** [venue-booking-dashboard.vercel.app](https://venue-booking-dashboard.vercel.app) (client page: [/enquire](https://venue-booking-dashboard.vercel.app/enquire))
 
-> Marlowe House and all of its clients, bookings and prices are made up. The demo saves to your own browser, so nothing you type is shared and you can reset it at any time.
+> Demo project. It saves to your own browser, so nothing you type is shared and you can reset it at any time.
 
 ## The problem
 

@@ -63,7 +63,7 @@ export default function Dashboard() {
             <AnimatePresence mode="wait" initial={false}>
               <motion.h1 key={view} initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -14 }} transition={{ duration: 0.18 }}>{VIEWS.find((v) => v.id === view)!.title}</motion.h1>
             </AnimatePresence>
-            <p className="soft">{longDate(today)}. Demo venue with made-up clients.</p>
+            <p className="soft">{longDate(today)}. Demo project.</p>
           </div>
           <div className="title-tools">
             <button type="button" className="pill" onClick={reset}><RotateCcw size={15} aria-hidden /> Reset demo</button>

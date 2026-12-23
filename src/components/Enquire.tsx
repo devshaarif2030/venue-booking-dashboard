@@ -65,7 +65,7 @@ export default function Enquire() {
             <h1>Find your date at Marlowe House</h1>
             <p>Pick a day, see the price, and send us your plans. We reply with a held date, not a brochure.</p>
           </div>
-          <p className="client-demo">Demo venue. Your enquiry only goes to the dashboard in this browser.</p>
+          <p className="client-demo">Demo project. Your enquiry only goes to the dashboard in this browser.</p>
         </section>
         <section className="client-form">
           <AnimatePresence mode="wait">
