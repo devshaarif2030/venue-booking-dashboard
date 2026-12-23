@@ -1,9 +1,50 @@
 "use client";
 
 import { animate, motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { localToday, type ISODate } from "@/lib/dates";
 
 export const spring = { type: "spring", stiffness: 420, damping: 34 } as const;
+
+/** Today's date, kept right when the tab stays open past midnight. */
+export function useToday() {
+  const [today, setToday] = useState(localToday);
+  useEffect(() => {
+    const check = () => setToday(localToday());
+    const timer = window.setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", check); };
+  }, []);
+  return today;
+}
+
+/** A date field that waits for a finished date. Browsers report every keystroke, so a half-typed year would count as a past date. */
+export function DateInput({ value, min, onDate, ...rest }: { value: ISODate | null; min: ISODate; onDate: (d: ISODate | null) => void; disabled?: boolean; className?: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const timer = useRef(0);
+  const commit = (v: string | null) => {
+    window.clearTimeout(timer.current);
+    setDraft(null);
+    if (v !== null && v !== (value ?? "") && (!v || v >= min)) onDate(v || null);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <input
+      type="date"
+      min={min}
+      value={draft ?? value ?? ""}
+      onChange={(e) => {
+        const v = e.target.value;
+        setDraft(v);
+        window.clearTimeout(timer.current);
+        if (v >= min) timer.current = window.setTimeout(() => commit(v), 800);
+      }}
+      onBlur={() => commit(draft)}
+      onKeyDown={(e) => { if (e.key === "Enter") commit(draft); }}
+      {...rest}
+    />
+  );
+}
 
 /** Text whose digits roll to their new value, like a counter. */
 export function Rolling({ value, className }: { value: string; className?: string }) {

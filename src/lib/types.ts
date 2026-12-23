@@ -62,6 +62,10 @@ export interface Booking extends Slot {
   drinks: DrinksId;
   /** Prices agreed when the booking was placed, so later rate changes do not touch it. */
   agreed: { hire: number; foodPrice: number; drinksPrice: number };
+  /** Amounts promised when the contract went out. Later price changes only move the balance. */
+  terms?: { deposit: number; second: number };
+  /** Last time the date or price changed after the contract, so new amounts get time to be paid. */
+  changedOn?: ISODate;
   payments: Payment[];
   notes: string;
   log: { date: ISODate; text: string }[];

@@ -1,7 +1,7 @@
 import { addDays, clock, longDate, money, shortDate, type ISODate } from "./dates";
-import { agree, paidSoFar, quote, schedule } from "./pricing";
+import { agree, paidSoFar, quote, schedule, termsFor } from "./pricing";
 import { USUAL_HOURS } from "./parse";
-import { checkSlot, clashesWith, holdRank } from "./slots";
+import { checkSlot, clash, clashesWith, holdRank } from "./slots";
 import type { Booking, DrinksId, Enquiry, EnquiryDetails, EventType, FoodId, PriceBook, Slot } from "./types";
 
 export interface Data {
@@ -35,6 +35,12 @@ const patch = (data: Data, id: string, change: (b: Booking) => Booking): Data =>
   bookings: data.bookings.map((b) => (b.id === id ? change(b) : b)),
 });
 const logged = (b: Booking, date: ISODate, text: string): Booking => ({ ...b, log: [{ date, text }, ...b.log] });
+
+/** Before a signed booking changes, its instalments are fixed at what the client was told. */
+const changed = (b: Booking, prices: Data["prices"], today: ISODate) => (b.contractSent ? { changedOn: today, terms: b.terms ?? termsFor(b, quote(b, prices).total) } : {});
+/** The hold ahead of this one, if there is one. */
+export const firstHold = (data: Data, b: Booking) =>
+  clashesWith(b, data.bookings, roomOf(data, b.roomId), b.id).find((o) => o.status === "hold" && o.placed < b.placed);
 
 /** The hours to use for an enquiry: the client's, or the usual ones for that kind of event. */
 export function enquiryHours(read: EnquiryDetails): [number, number] {
@@ -86,6 +92,9 @@ export function placeEnquiry(data: Data, enquiryId: string, slot: Slot, today: I
 export function moveBooking(data: Data, id: string, slot: Slot, today: ISODate): Outcome {
   const b = data.bookings.find((x) => x.id === id);
   if (!b) return refuse("This booking no longer exists.");
+  if (b.roomId === slot.roomId && b.date === slot.date && b.start === slot.start && b.end === slot.end) {
+    return { ok: true, id, data, message: `${b.client} stays where it is.` };
+  }
   const check = checkSlot(slot, b.guests, data.bookings, data.prices.rooms, today, id);
   if (check.level === "blocked") return refuse(check.reason);
   if (check.level === "second" && b.status !== "hold") {
@@ -94,21 +103,25 @@ export function moveBooking(data: Data, id: string, slot: Slot, today: ISODate):
   const hire = agree(data.prices, slot, b.food, b.drinks).hire;
   const diff = hire - b.agreed.hire;
   const room = roomOf(data, slot.roomId);
+  // A hold only joins the back of the queue behind clients it was not already competing with.
+  const joinsQueue = check.against.some((o) => !clash(b, o, room.turnaround));
   const next = patch(data, id, (x) =>
-    logged({ ...x, ...slot, placed: check.level === "second" ? data.counter : x.placed, agreed: { ...x.agreed, hire } }, today, `Moved to ${shortDate(slot.date)}, ${room.name}, ${clock(slot.start)}`),
+    logged({ ...x, ...slot, ...changed(x, data.prices, today), placed: joinsQueue ? data.counter : x.placed, agreed: { ...x.agreed, hire } }, today, `Moved to ${shortDate(slot.date)}, ${room.name}, ${clock(slot.start)}`),
   );
   const price = diff === 0 ? "Room hire is unchanged." : `Room hire is ${money(Math.abs(diff))} ${diff > 0 ? "more" : "less"}.`;
   return { ok: true, id, data: { ...next, counter: data.counter + 1 }, message: `${b.client} moved to ${shortDate(slot.date)}, ${room.name}. ${price}` };
 }
 
-export function editBooking(data: Data, id: string, change: Partial<Pick<Booking, "guests" | "food" | "drinks" | "notes" | "client" | "email">>): Outcome {
+export function editBooking(data: Data, id: string, change: Partial<Pick<Booking, "guests" | "food" | "drinks" | "notes" | "client" | "email">>, today: ISODate): Outcome {
   const b = data.bookings.find((x) => x.id === id);
   if (!b) return refuse("This booking no longer exists.");
   const room = roomOf(data, b.roomId);
   if (change.guests !== undefined && change.guests > room.capacity) return refuse(`${room.name} takes ${room.capacity} guests.`);
+  const priced = change.guests !== undefined || change.food !== undefined || change.drinks !== undefined;
   const next = patch(data, id, (x) => ({
     ...x,
     ...change,
+    ...(priced ? changed(x, data.prices, today) : {}),
     agreed: {
       ...x.agreed,
       foodPrice: change.food !== undefined && change.food !== x.food ? data.prices.food[change.food] : x.agreed.foodPrice,
@@ -124,11 +137,10 @@ export function sendContract(data: Data, id: string, today: ISODate): Outcome {
   if (!b || b.status !== "hold") return refuse("Only a hold can move to contract.");
   const room = roomOf(data, b.roomId);
   if (holdRank(b, data.bookings, room) > 1) {
-    const first = clashesWith(b, data.bookings, room, id)[0];
-    return refuse(`${first.client} has the first hold. Challenge it, or release it, before you send this contract.`);
+    return refuse(`${firstHold(data, b)?.client ?? "Another booking"} has the first hold. Challenge it, or release it, before you send this contract.`);
   }
   const behind = clashesWith(b, data.bookings, room, id);
-  let next = patch(data, id, (x) => logged({ ...x, status: "contract", contractSent: today, holdUntil: null }, today, "Contract sent"));
+  let next = patch(data, id, (x) => logged({ ...x, status: "contract", contractSent: today, terms: termsFor({ ...x, contractSent: today }, quote(x, data.prices).total), holdUntil: null }, today, "Contract sent"));
   for (const o of behind) {
     next = patch(next, o.id, (x) => logged({ ...x, status: "released", holdUntil: null }, today, `Released: ${b.client} took the slot`));
   }
@@ -140,10 +152,10 @@ export function sendContract(data: Data, id: string, today: ISODate): Outcome {
 export function challengeFirstHold(data: Data, id: string, today: ISODate): Outcome {
   const b = data.bookings.find((x) => x.id === id);
   if (!b) return refuse("This booking no longer exists.");
-  const first = clashesWith(b, data.bookings, roomOf(data, b.roomId), id).find((o) => o.status === "hold" && o.placed < b.placed);
+  const first = firstHold(data, b);
   if (!first) return refuse("This is already the first hold.");
   const limit = addDays(today, CHALLENGE_DAYS);
-  const until = first.holdUntil && first.holdUntil < limit ? first.holdUntil : limit;
+  const until = first.holdUntil && first.holdUntil >= today && first.holdUntil < limit ? first.holdUntil : limit;
   const next = patch(data, first.id, (x) => logged({ ...x, holdUntil: until }, today, `Challenged by ${b.client}, must decide by ${shortDate(until)}`));
   return { ok: true, id: first.id, data: next, message: `${first.client} now has until ${longDate(until)} to decide.` };
 }

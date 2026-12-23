@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { challengeFirstHold, editBooking, moveBooking, placeEnquiry, recordPayment, release, sendContract, type Data } from "./actions";
-import { addMonths, clock, makeDate, weekday } from "./dates";
+import { addDays, addMonths, clock, makeDate, weekday } from "./dates";
 import { pipeline, tasks } from "./insights";
 import { highlight, parseDateSearch, parseEnquiry } from "./parse";
 import { DEFAULT_PRICES, quote, roomHire, schedule } from "./pricing";
@@ -75,6 +75,14 @@ describe("holds", () => {
     const freed = must(release(d, a.id!, today)).data;
     expect(sendContract(freed, b.id!, today).ok).toBe(true);
   });
+  it("keeps the first hold first when it is dropped back or its hours change", () => {
+    let d = withEnquiries("A", "B");
+    const a = must(placeEnquiry(d, "e0", slot(), today)); d = a.data;
+    d = must(placeEnquiry(d, "e1", slot(), today)).data;
+    d = must(moveBooking(d, a.id!, slot(), today)).data;
+    d = must(moveBooking(d, a.id!, slot({ end: 1410 }), today)).data;
+    expect(holdRank(d.bookings[0], d.bookings, DEFAULT_PRICES.rooms[1])).toBe(1);
+  });
   it("sends a moved hold to the back of the queue", () => {
     let d = withEnquiries("A", "B");
     const a = must(placeEnquiry(d, "e0", slot({ date: "2027-02-13" }), today)); d = a.data;
@@ -97,11 +105,30 @@ describe("payments", () => {
     expect(d.bookings[0].payments.reduce((s, p) => s + p.amount, 0)).toBe(quote(d.bookings[0], d.prices).total);
     expect(recordPayment(d, a.id!, today).ok).toBe(false);
   });
+  it("puts later price changes on the balance, never on a paid or past instalment", () => {
+    for (const date of ["2027-06-05", sat, "2027-01-16"]) {
+      const a = must(placeEnquiry(withEnquiries("A"), "e0", slot({ date }), today));
+      let d = must(sendContract(a.data, a.id!, today)).data;
+      d = must(recordPayment(d, a.id!, today)).data;
+      d = must(editBooking(d, a.id!, { guests: 120 }, today)).data;
+      const plan = schedule(d.bookings[0], quote(d.bookings[0], d.prices).total, today);
+      expect(plan[0].state).toBe("paid");
+      expect(plan.some((p) => p.state === "overdue")).toBe(false);
+      expect(plan.reduce((s, p) => s + p.amount, 0)).toBe(quote(d.bookings[0], d.prices).total);
+    }
+  });
+  it("does not call a payment overdue because the event moved closer", () => {
+    const a = must(placeEnquiry(withEnquiries("A"), "e0", slot({ date: "2027-06-05" }), today));
+    let d = must(sendContract(a.data, a.id!, today)).data;
+    d = must(recordPayment(d, a.id!, today)).data;
+    d = must(moveBooking(d, a.id!, slot({ date: "2027-03-20" }), "2027-02-20")).data;
+    expect(schedule(d.bookings[0], quote(d.bookings[0], d.prices).total, "2027-02-20").map((p) => p.state)).toEqual(["paid", "due", "due"]);
+  });
   it("folds instalments into the deposit when the event is close", () => {
     const due = (date: string) => {
       const a = must(placeEnquiry(withEnquiries("A"), "e0", slot({ date }), today));
       const b = must(sendContract(a.data, a.id!, today)).data.bookings[0];
-      return schedule(b, 10001, today).map((p) => [p.label, p.amount]);
+      return schedule({ ...b, terms: undefined }, 10001, today).map((p) => [p.label, p.amount]);
     };
     expect(due("2027-06-05")).toEqual([["Deposit", 2500], ["Second payment", 2500], ["Balance", 5001]]);
     expect(due(sat)).toEqual([["Deposit", 5000], ["Balance", 5001]]);
@@ -117,7 +144,7 @@ describe("payments", () => {
     const a = must(placeEnquiry(withEnquiries("A"), "e0", slot(), today));
     const before = quote(a.data.bookings[0], a.data.prices);
     const raised: Data = { ...a.data, prices: { ...a.data.prices, food: { ...a.data.prices.food, plated: 99 } } };
-    const edited = must(editBooking(raised, a.id!, { notes: "x" })).data;
+    const edited = must(editBooking(raised, a.id!, { notes: "x" }, today)).data;
     expect(quote(edited.bookings[0], raised.prices).food).toBe(before.food);
   });
 });
@@ -137,6 +164,20 @@ describe("reading enquiries", () => {
   ])("reads %s", (text, guests, date, start, end) => {
     expect(parseEnquiry(text, today)).toMatchObject({ guests, date, start, end });
   });
+  it.each([
+    ["Our wedding is planned for 14 May", { guests: null, date: "2027-05-14" }],
+    ["Wedding in 2027 for 1,200 guests", { guests: 1200 }],
+    ["Wedding for 2027", { guests: null }],
+    ["100+ guests on Sept 12, 6\u201311pm", { guests: 100, date: "2027-09-12", start: 1080, end: 1380 }],
+    ["Conference 14/05/2027 for 80 people", { guests: 80, date: "2027-05-14" }],
+    ["Party 5/14/2027, 50 people", { guests: 50, date: "2027-05-14" }],
+    ["Dinner on 03/04/2027", { date: null }],
+    ["Hello, I am Grace Hall. June 5 between 6pm and 11pm, about 90 people", { client: "Grace Hall", guests: 90, start: 1080, end: 1380 }],
+    ["Thanks,\n\nwe look forward to hearing from you", { client: null }],
+    ["My name is Leo Park. A budget of 20k for 3 days", { client: "Leo Park", budget: 20000, guests: null }],
+  ])("handles %s", (text, expected) => {
+    expect(parseEnquiry(text, today)).toMatchObject(expected);
+  });
   it("leaves out what the client did not say", () => {
     const r = parseEnquiry("Do you have space for a conference on March 4, 9 am to 5 pm?", today);
     expect(r.guests).toBeNull();
@@ -144,7 +185,49 @@ describe("reading enquiries", () => {
   });
   it("reads a date search", () => {
     expect(parseDateSearch("free Saturdays in March for 150 guests", today)).toEqual({ guests: 150, weekdays: [6], from: "2027-03-01", to: "2027-03-31" });
+    expect(parseDateSearch("Saturdays in May 2028", today)).toMatchObject({ guests: 0, from: "2028-05-01", to: "2028-05-31" });
     expect(parseDateSearch("weekend in December", today).to).toBe("2027-12-31");
+  });
+});
+
+describe("random use", () => {
+  it("never double books, loses money or ranks two holds the same", () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      let n = seed * 7919;
+      const r = (max: number) => (n = (n * 48271) % 2147483647) % max;
+      let d = demoData(today);
+      for (let step = 0; step < 250; step++) {
+        const day = addDays(today, Math.floor(step / 12));
+        const live = d.bookings.filter((b) => isLive(b) && b.date >= day);
+        const b = live[r(live.length)];
+        const to = { roomId: d.prices.rooms[r(4)].id, date: addDays(day, r(60)), start: 540 + r(12) * 60, end: 1200 + r(10) * 30 };
+        const act = [
+          () => moveBooking(d, b.id, to, day),
+          () => moveBooking(d, b.id, to, day),
+          () => sendContract(d, b.id, day),
+          () => recordPayment(d, b.id, day),
+          () => editBooking(d, b.id, { guests: 5 + r(250) }, day),
+          () => challengeFirstHold(d, b.id, day),
+          () => (r(4) ? moveBooking(d, b.id, { ...b, end: b.end - 30 }, day) : release(d, b.id, day)),
+          () => (d.enquiries.length ? placeEnquiry(d, d.enquiries[0].id, to, day) : moveBooking(d, b.id, to, day)),
+        ][r(8)]();
+        if (!act.ok) continue;
+        d = act.data;
+        const now = d.bookings.filter((x) => isLive(x) && x.date >= day);
+        for (const x of now) {
+          const room = d.prices.rooms.find((q) => q.id === x.roomId)!;
+          expect(x.guests).toBeLessThanOrEqual(room.capacity);
+          const total = quote(x, d.prices).total;
+          const plan = schedule(x, total, day);
+          if (plan.length) expect(plan.reduce((s, p) => s + p.amount, 0)).toBe(total);
+          for (const y of now) {
+            if (x.id >= y.id || x.roomId !== y.roomId || !clash(x, y, room.turnaround)) continue;
+            expect([x.status, y.status]).toEqual(["hold", "hold"]);
+            expect(x.placed).not.toBe(y.placed);
+          }
+        }
+      }
+    }
   });
 });
 

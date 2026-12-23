@@ -30,6 +30,7 @@ interface VenueStore {
 }
 
 let toastKey = 0;
+const withoutUndo = (t: Toast | null) => (t?.undo ? { ...t, undo: undefined } : t);
 
 export const useVenue = create<VenueStore>()(
   persist(
@@ -41,20 +42,21 @@ export const useVenue = create<VenueStore>()(
         const before = get().data;
         const result = action(before);
         if (result.ok) {
-          set({ data: result.data, ...(quiet ? {} : { toast: { key: ++toastKey, text: result.message, undo: before } }) });
+          // Undo puts back everything as it was, so it is only offered until the next change.
+          set((s) => ({ data: result.data, toast: quiet ? withoutUndo(s.toast) : { key: ++toastKey, text: result.message, undo: before } }));
         } else {
           set({ toast: { key: ++toastKey, text: result.message, bad: true } });
         }
         return result;
       },
-      setPrices: (change) => set((s) => ({ data: { ...s.data, prices: change(s.data.prices) } })),
+      setPrices: (change) => set((s) => ({ data: { ...s.data, prices: change(s.data.prices) }, toast: withoutUndo(s.toast) })),
       undo: () => {
         const undo = get().toast?.undo;
         if (undo) set({ data: undo, toast: null });
       },
       say: (text, bad) => set({ toast: { key: ++toastKey, text, bad } }),
       dismiss: () => set({ toast: null }),
-      reset: () => set({ data: demoData(localToday()), seededOn: localToday(), toast: { key: ++toastKey, text: "Demo data restored." } }),
+      reset: () => set((s) => ({ data: demoData(localToday()), seededOn: localToday(), toast: { key: ++toastKey, text: "Demo data restored.", undo: s.data } })),
     }),
     {
       name: STORE_KEY,
@@ -65,7 +67,7 @@ export const useVenue = create<VenueStore>()(
         const s = saved as Partial<VenueStore> | undefined;
         if (!s?.data || !s.seededOn) return current;
         const age = (Date.parse(localToday()) - Date.parse(s.seededOn)) / 86_400_000;
-        return age > 14 ? current : { ...current, data: s.data, seededOn: s.seededOn };
+        return age > 14 ? current : { ...current, data: s.data, seededOn: s.seededOn, toast: withoutUndo(current.toast) };
       },
     },
   ),

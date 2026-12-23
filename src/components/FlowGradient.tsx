@@ -68,8 +68,12 @@ export default function FlowGradient({ className = "" }: { className?: string })
     const mouse = { x: 0.5, y: 0.5, tx: 0.5, ty: 0.5 };
     let frame = 0;
     let visible = false;
+    let last = 0;
 
+    // 30 frames a second is enough for folds this slow, and it halves the work on phones.
     const draw = (ms: number) => {
+      if (ms - last < 30 && !still) { frame = requestAnimationFrame(draw); return; }
+      last = ms;
       mouse.x += (mouse.tx - mouse.x) * 0.05;
       mouse.y += (mouse.ty - mouse.y) * 0.05;
       gl.viewport(0, 0, canvas.width, canvas.height);

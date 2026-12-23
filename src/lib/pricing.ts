@@ -64,22 +64,36 @@ export interface Instalment {
   state: "paid" | "overdue" | "due";
 }
 
+/** 25% deposit and 25% sixty days before the event. Close to the event, both are part of the deposit. */
+export function termsFor(b: Pick<Booking, "contractSent" | "date">, total: number): { deposit: number; second: number } {
+  const quarter = Math.round(total * 0.25);
+  const depositDue = addDays(b.contractSent!, DEPOSIT_DAYS);
+  const daysLeft = daysBetween(depositDue, b.date);
+  if (daysLeft <= 14) return { deposit: total, second: 0 };
+  return daysLeft <= 60 ? { deposit: quarter * 2, second: 0 } : { deposit: quarter, second: quarter };
+}
+
 /**
- * 25% deposit a week after the contract goes out, 25% sixty days before the event, the rest two weeks before.
- * Close to the event, instalments that would fall due with the deposit are part of it.
- * Payments are applied to the oldest instalment first, so part payments and price changes still add up.
+ * The deposit is due a week after the contract goes out, the balance two weeks before the event.
+ * Payments are applied to the oldest instalment first. Money added after the contract joins the balance
+ * and is never due sooner than a week after the change.
  */
 export function schedule(b: Booking, total: number, today: ISODate): Instalment[] {
   if (!b.contractSent) return [];
-  const deposit = addDays(b.contractSent, DEPOSIT_DAYS);
-  const first = Math.round(total * 0.25);
-  const later = [
-    { label: "Second payment", due: addDays(b.date, -60), amount: first },
-    { label: "Balance", due: addDays(b.date, -14), amount: total - first * 2 },
-  ];
-  const isLater = (p: { due: ISODate }) => daysBetween(deposit, p.due) > 0;
-  const upfront = later.filter((p) => !isLater(p)).reduce((s, p) => s + p.amount, first);
-  const plan = [{ label: upfront === total ? "Full payment" : "Deposit", due: deposit, amount: upfront }, ...later.filter(isLater)];
+  const terms = b.terms ?? termsFor(b, total);
+  const depositDue = addDays(b.contractSent, DEPOSIT_DAYS);
+  const earliest = b.changedOn ? addDays(b.changedOn, DEPOSIT_DAYS) : depositDue;
+  const later = (d: ISODate) => {
+    const due = [d, depositDue, earliest].sort().at(-1)!;
+    return due > b.date && b.date > depositDue ? b.date : due;
+  };
+  const deposit = Math.min(terms.deposit, total);
+  const second = Math.min(terms.second, total - deposit);
+  const plan = [
+    { label: deposit === total ? "Full payment" : "Deposit", due: depositDue, amount: deposit },
+    { label: "Second payment", due: later(addDays(b.date, -60)), amount: second },
+    { label: "Balance", due: later(addDays(b.date, -14)), amount: total - deposit - second },
+  ].filter((p, i) => i === 0 || p.amount > 0);
   let paid = paidSoFar(b);
   return plan.map((p) => {
     const covered = Math.min(paid, p.amount);

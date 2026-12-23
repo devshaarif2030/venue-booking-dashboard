@@ -2,7 +2,7 @@ import { addDays, addMonths, daysBetween, money, monthKey, MONTHS, shortDate, we
 import type { Data } from "./actions";
 import { balanceOf } from "./actions";
 import { quote, schedule } from "./pricing";
-import { holdRank, isLive } from "./slots";
+import { clash, holdRank, isLive } from "./slots";
 import type { Booking } from "./types";
 
 const total = (b: Booking, d: Data) => quote(b, d.prices).total;
@@ -59,19 +59,24 @@ export function saturdays(d: Data, today: ISODate) {
   });
 }
 
-export interface Task { id: string; kind: "overdue" | "expired" | "expiring" | "contest"; title: string; detail: string; amount?: number }
+export interface Task { id: string; kind: "clash" | "overdue" | "expired" | "expiring" | "contest"; title: string; detail: string; amount?: number }
 
 /** What a person has to deal with now, most urgent first. */
 export function tasks(d: Data, today: ISODate): Task[] {
   const out: (Task & { order: number })[] = [];
-  for (const b of ahead(d, today)) {
+  const up = ahead(d, today);
+  for (const b of up) {
+    // Only possible after a room's reset time is raised, because the diary refuses to create a clash.
+    const room = d.prices.rooms.find((r) => r.id === b.roomId)!;
+    const rival = up.find((o) => o.id !== b.id && o.roomId === b.roomId && Math.abs(daysBetween(o.date, b.date)) < 2 && (o.status !== "hold" || b.status !== "hold") && clash(b, o, room.turnaround));
+    if (rival && b.placed > rival.placed) out.push({ id: b.id, kind: "clash", title: b.client, detail: `Too close to ${rival.client}, ${shortDate(b.date)}`, order: -200 });
     const late = schedule(b, total(b, d), today).filter((i) => i.state === "overdue");
     if (late.length) {
       out.push({ id: b.id, kind: "overdue", title: b.client, detail: `${late[0].label} was due ${shortDate(late[0].due)}`, amount: late.reduce((s, i) => s + i.open, 0), order: daysBetween(today, late[0].due) - 100 });
     }
     if (b.status === "hold" && b.holdUntil) {
       const left = daysBetween(today, b.holdUntil);
-      const rank = holdRank(b, d.bookings, d.prices.rooms.find((r) => r.id === b.roomId)!);
+      const rank = holdRank(b, d.bookings, room);
       if (left < 0) out.push({ id: b.id, kind: "expired", title: b.client, detail: `Hold ended ${shortDate(b.holdUntil)}`, order: left - 50 });
       else if (left <= 2) out.push({ id: b.id, kind: "expiring", title: b.client, detail: left === 0 ? "Hold ends today" : `Hold ends ${shortDate(b.holdUntil)}`, order: left });
       if (rank > 1) out.push({ id: b.id, kind: "contest", title: b.client, detail: `Waiting behind another hold for ${shortDate(b.date)}`, order: 3 });

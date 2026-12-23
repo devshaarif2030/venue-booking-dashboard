@@ -6,12 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as act from "@/lib/actions";
 import { clock, daysBetween, longDate, money, relativeDays, shortDate, type ISODate } from "@/lib/dates";
 import { highlight, parseEnquiry } from "@/lib/parse";
-import { DRINKS_LABEL, FOOD_LABEL, quote, schedule } from "@/lib/pricing";
-import { clashesWith, holdRank, suggest } from "@/lib/slots";
+import { DRINKS_LABEL, FOOD_LABEL, paidSoFar, quote, schedule } from "@/lib/pricing";
+import { holdRank, suggest } from "@/lib/slots";
 import { useVenue } from "@/lib/store";
 import { EVENT_TYPES, type Booking, type DrinksId, type Enquiry, type EnquiryDetails, type EventType, type FoodId } from "@/lib/types";
 import { useUi } from "@/lib/ui-store";
-import { Field, Rolling, spring } from "./ui";
+import { DateInput, Field, Rolling, spring } from "./ui";
 
 export default function Panel({ today }: { today: ISODate }) {
   const open = useUi((s) => s.open);
@@ -68,7 +68,8 @@ function BookingPanel({ b, today }: { b: Booking; today: ISODate }) {
   const plan = schedule(b, q.total, today);
   const nextDue = plan.find((p) => p.state !== "paid");
   const rank = holdRank(b, data.bookings, room);
-  const rival = rank > 1 ? clashesWith(b, data.bookings, room, b.id)[0] : null;
+  const rival = rank > 1 ? act.firstHold(data, b) : null;
+  const over = paidSoFar(b) - q.total;
   const at = STEPS.findIndex((s) => s.id === b.status);
   const gone = b.status === "released";
   const move = (change: Partial<Booking>) => run((d) => act.moveBooking(d, b.id, { roomId: b.roomId, date: b.date, start: b.start, end: b.end, ...change }, today));
@@ -106,7 +107,7 @@ function BookingPanel({ b, today }: { b: Booking; today: ISODate }) {
 
       <h3>When and where</h3>
       <div className="grid2">
-        <Field label="Date"><input type="date" value={b.date} min={today} disabled={gone} onChange={(e) => e.target.value && move({ date: e.target.value })} /></Field>
+        <Field label="Date"><DateInput value={b.date} min={today} disabled={gone} onDate={(date) => date && move({ date })} /></Field>
         <Field label="Room"><select value={b.roomId} disabled={gone} onChange={(e) => move({ roomId: e.target.value })}>{data.prices.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}, up to {r.capacity}</option>)}</select></Field>
         <Field label="Starts"><TimeSelect value={b.start} from={420} to={1320} disabled={gone} onChange={(start) => move({ start })} /></Field>
         <Field label="Ends"><TimeSelect value={b.end} from={Math.max(b.start + 60, 540)} to={1560} disabled={gone} onChange={(end) => move({ end })} /></Field>
@@ -114,12 +115,12 @@ function BookingPanel({ b, today }: { b: Booking; today: ISODate }) {
 
       <h3>Guests and menu</h3>
       <div className="guests">
-        <input type="range" aria-label="Guests" min={5} max={room.capacity} step={5} value={b.guests} disabled={gone} style={{ "--fill": `${((b.guests - 5) / (room.capacity - 5)) * 100}%` } as React.CSSProperties} onChange={(e) => run((d) => act.editBooking(d, b.id, { guests: Number(e.target.value) }), true)} />
+        <input type="range" aria-label="Guests" min={5} max={room.capacity} step={5} value={b.guests} disabled={gone} style={{ "--fill": `${((b.guests - 5) / (room.capacity - 5)) * 100}%` } as React.CSSProperties} onChange={(e) => run((d) => act.editBooking(d, b.id, { guests: Number(e.target.value) }, today), true)} />
         <b>{b.guests}</b>
       </div>
       <div className="grid2">
-        <Field label="Food"><select value={b.food} disabled={gone} onChange={(e) => run((d) => act.editBooking(d, b.id, { food: e.target.value as FoodId }), true)}>{(Object.keys(FOOD_LABEL) as FoodId[]).map((f) => <option key={f} value={f}>{FOOD_LABEL[f]}{f !== "none" ? `, $${data.prices.food[f]} each` : ""}</option>)}</select></Field>
-        <Field label="Drinks"><select value={b.drinks} disabled={gone} onChange={(e) => run((d) => act.editBooking(d, b.id, { drinks: e.target.value as DrinksId }), true)}>{(Object.keys(DRINKS_LABEL) as DrinksId[]).map((f) => <option key={f} value={f}>{DRINKS_LABEL[f]}{f !== "none" ? `, $${data.prices.drinks[f]} each` : ""}</option>)}</select></Field>
+        <Field label="Food"><select value={b.food} disabled={gone} onChange={(e) => run((d) => act.editBooking(d, b.id, { food: e.target.value as FoodId }, today), true)}>{(Object.keys(FOOD_LABEL) as FoodId[]).map((f) => <option key={f} value={f}>{FOOD_LABEL[f]}{f !== "none" ? `, $${data.prices.food[f]} each` : ""}</option>)}</select></Field>
+        <Field label="Drinks"><select value={b.drinks} disabled={gone} onChange={(e) => run((d) => act.editBooking(d, b.id, { drinks: e.target.value as DrinksId }, today), true)}>{(Object.keys(DRINKS_LABEL) as DrinksId[]).map((f) => <option key={f} value={f}>{DRINKS_LABEL[f]}{f !== "none" ? `, $${data.prices.drinks[f]} each` : ""}</option>)}</select></Field>
       </div>
 
       <h3>Quote</h3>
@@ -144,11 +145,12 @@ function BookingPanel({ b, today }: { b: Booking; today: ISODate }) {
               </li>
             ))}
           </ul>
+          {over > 0 && <p className="notice">The client has paid {money(over)} more than the new total. A refund is due.</p>}
         </>
       )}
 
       <h3>Notes</h3>
-      <textarea rows={3} aria-label="Notes" value={b.notes} placeholder="Access times, supplier details, dietary needs" onChange={(e) => run((d) => act.editBooking(d, b.id, { notes: e.target.value }), true)} />
+      <textarea rows={3} aria-label="Notes" value={b.notes} placeholder="Access times, supplier details, dietary needs" onChange={(e) => run((d) => act.editBooking(d, b.id, { notes: e.target.value }, today), true)} />
 
       {b.log.length > 0 && (
         <>
@@ -188,7 +190,7 @@ function EnquiryPanel({ e, today }: { e: Enquiry; today: ISODate }) {
   const first = (r.client ?? "there").split(" ")[0];
   const best = options[0];
   const reply = best
-    ? `Hi ${first},\n\nThank you for your enquiry. ${best.slot.date === r.date ? `${longDate(best.slot.date)} is open` : `${longDate(r.date!)} is taken, but ${longDate(best.slot.date)} is open`} in our ${best.room.name}, which takes up to ${best.room.capacity} guests. Room hire is ${money(best.hire)} from ${clock(from)} to ${clock(to)}.\n\nWould you like us to hold it for ${act.HOLD_DAYS} days while you decide?\n\nMarlowe House Events`
+    ? `Hi ${first},\n\nThank you for your enquiry. ${best.slot.date === r.date ? `${longDate(best.slot.date)} is open` : `We cannot host your group on ${longDate(r.date!)}, but ${longDate(best.slot.date)} is open`} in our ${best.room.name}, which takes up to ${best.room.capacity} guests. Room hire is ${money(best.hire)} from ${clock(from)} to ${clock(to)}.\n\nWould you like us to hold it for ${act.HOLD_DAYS} days while you decide?\n\nMarlowe House Events`
     : `Hi ${first},\n\nThank you for your enquiry. Could you tell us ${[!r.guests && "how many guests you expect", !r.date && "which date you have in mind"].filter(Boolean).join(" and ") || "whether another date could work"}? We will then send you the open rooms and prices.\n\nMarlowe House Events`;
 
   return (
@@ -243,7 +245,7 @@ export function DetailsForm({ read: r, today, onChange }: { read: EnquiryDetails
       <Field label="Email"><input type="email" value={r.email ?? ""} onChange={(e) => onChange({ email: e.target.value || null })} /></Field>
       <Field label="Event"><select value={r.type ?? ""} onChange={(e) => onChange({ type: (e.target.value || null) as EventType | null })}><option value="">Choose</option>{EVENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
       <Field label="Guests"><input type="number" inputMode="numeric" min={1} max={2000} className={r.guests ? "" : "needs"} value={r.guests ?? ""} onChange={(e) => onChange({ guests: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : null })} /></Field>
-      <Field label="Date"><input type="date" min={today} className={r.date ? "" : "needs"} value={r.date ?? ""} onChange={(e) => onChange({ date: e.target.value || null })} /></Field>
+      <Field label="Date"><DateInput value={r.date} min={today} className={r.date ? "" : "needs"} onDate={(date) => onChange({ date })} /></Field>
       <Field label="Budget ($)"><input type="number" inputMode="numeric" min={0} value={r.budget ?? ""} onChange={(e) => onChange({ budget: e.target.value ? Number(e.target.value) : null })} /></Field>
       <Field label="Starts" hint={r.start === null ? "Usual hours, not stated" : undefined}><TimeSelect value={from} from={420} to={1320} onChange={(start) => onChange({ start, end: Math.max(to, start + 60) })} /></Field>
       <Field label="Ends"><TimeSelect value={to} from={from + 60} to={1560} onChange={(end) => onChange({ start: from, end })} /></Field>

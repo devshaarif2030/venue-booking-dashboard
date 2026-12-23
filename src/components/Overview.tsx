@@ -44,10 +44,11 @@ function Funnel({ today }: { today: ISODate }) {
           const next = stages[i + 1]?.count ?? s.count;
           const on = active === i;
           return (
-            <button key={s.id} type="button" className={`stage ${on ? "on" : ""}`} onPointerEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)} aria-label={`${s.label}: ${s.count} events, ${money(s.value)}`}>
+            <button key={s.id} type="button" className={`stage ${on ? "on" : ""}`} onPointerEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}>
               <span className="stage-head">
                 <span>{s.label}</span>
                 <b>{s.count}</b>
+                <span className="sr-only">events, {money(s.value)}</span>
               </span>
               <span className="stage-area">
                 {i < stages.length - 1 && (
@@ -61,7 +62,7 @@ function Funnel({ today }: { today: ISODate }) {
               </span>
               <AnimatePresence>
                 {on && (
-                  <motion.span className="stage-tip" initial={{ opacity: 0, y: 8, scale: 0.92 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.1 } }} transition={spring}>
+                  <motion.span className="stage-tip" aria-hidden initial={{ opacity: 0, y: 8, scale: 0.92 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.1 } }} transition={spring}>
                     <b>{compact(s.value)}</b>
                     {i > 0 && <span>{Math.round((s.count / Math.max(1, stages[i - 1].count)) * 100)}% of the stage before</span>}
                     {i === 0 && <span>open quotes and bookings</span>}
@@ -131,9 +132,9 @@ function Booked({ today }: { today: ISODate }) {
     <Card title="Upcoming value" className="value" index={1} extra={<button type="button" className="round" aria-label="Open payments" onClick={() => go("payments")}><ArrowUpRight size={18} /></button>}>
       <p className="figure"><Rolling value={money(all)} /></p>
       <dl className="bars">
-        <div><dt>Confirmed</dt><dd>{money(v.confirmed)}</dd><Bar share={v.confirmed / all} tone="blue" /></div>
-        <div><dt>Contract sent</dt><dd>{money(v.contract)}</dd><Bar share={v.contract / all} tone="green" /></div>
-        <div><dt>On hold</dt><dd>{money(v.hold)}</dd><Bar share={v.hold / all} tone="pink" striped /></div>
+        <div><dt>Confirmed</dt><dd>{money(v.confirmed)}</dd><dd><Bar share={v.confirmed / all} tone="blue" /></dd></div>
+        <div><dt>Contract sent</dt><dd>{money(v.contract)}</dd><dd><Bar share={v.contract / all} tone="green" /></dd></div>
+        <div><dt>On hold</dt><dd>{money(v.hold)}</dd><dd><Bar share={v.hold / all} tone="pink" striped /></dd></div>
       </dl>
     </Card>
   );
@@ -198,10 +199,10 @@ function Week({ today }: { today: ISODate }) {
               {d === peak && <span className="tip-pill">Peak: <b>{d.label.slice(0, 3)}</b></span>}
               <div className="dot-stack">
                 {d.events.map((b, i) => (
-                  <motion.button key={b.id} type="button" className="dot" title={`${b.client}, ${shortDate(b.date)}`} aria-label={`${b.client}, ${shortDate(b.date)}`} onClick={() => show({ kind: "booking", id: b.id })} initial={still ? false : { y: -120, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 19, delay: 0.25 + col * 0.04 + i * 0.03 }} />
+                  <motion.button key={b.id} type="button" tabIndex={-1} className="dot" title={`${b.client}, ${shortDate(b.date)}`} aria-label={`${b.client}, ${shortDate(b.date)}`} onClick={() => show({ kind: "booking", id: b.id })} initial={still ? false : { y: -120, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 19, delay: 0.25 + col * 0.04 + i * 0.03 }} />
                 ))}
               </div>
-              <span className="dot-label">{d.label.slice(0, 1)}</span>
+              <span className="dot-label"><span aria-hidden>{d.label.slice(0, 1)}</span><span className="sr-only">{d.label}: {d.events.length} events</span></span>
             </div>
           ))}
         </div>
@@ -274,7 +275,7 @@ function InsightCard({ today }: { today: ISODate }) {
   );
 }
 
-const KIND = { overdue: "Overdue", expired: "Hold ended", expiring: "Ending soon", contest: "Second hold" } as const;
+const KIND = { clash: "Too close",  overdue: "Overdue", expired: "Hold ended", expiring: "Ending soon", contest: "Second hold" } as const;
 
 function Tasks({ today }: { today: ISODate }) {
   const data = useVenue((s) => s.data);

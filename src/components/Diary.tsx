@@ -128,10 +128,10 @@ function Tile({ booking: b, room, today }: { booking: Booking; room: Room; today
       onPointerDown={(e) => start(e, { kind: "booking", id: b.id, title: b.client, guests: b.guests, start: b.start, end: b.end })}
       onContextMenu={(e) => e.preventDefault()}
       onClick={() => show({ kind: "booking", id: b.id })}
-      aria-label={`${b.client}, ${b.type}, ${b.guests} guests, ${longDate(b.date)}, ${clock(b.start)} to ${clock(b.end)}, ${room.name}, ${b.status}`}
     >
-      <span className="tile-top"><b>{b.client}</b>{rank > 1 && <i>2nd</i>}{b.status === "hold" && rank === 1 && left !== null && <i className={left <= 1 ? "hot" : ""}>{left < 0 ? "ended" : `${left}d`}</i>}</span>
-      <span className="tile-sub">{b.type}, {b.guests}</span>
+      <span className="sr-only">{b.client}, {b.type}, {b.guests} guests, {longDate(b.date)}, {clock(b.start)} to {clock(b.end)}, {room.name}, {b.status}{rank > 1 ? ", second hold" : ""}</span>
+      <span className="tile-top" aria-hidden><b>{b.client}</b>{rank > 1 && <i>2nd</i>}{b.status === "hold" && rank === 1 && left !== null && <i className={left <= 1 ? "hot" : ""}>{left < 0 ? "ended" : `${left}d`}</i>}</span>
+      <span className="tile-sub" aria-hidden>{b.type}, {b.guests}</span>
       <span className="tile-track" aria-hidden><span style={{ left: track(b.start), right: `calc(100% - ${track(b.end)})` }} /></span>
     </motion.button>
   );
@@ -187,10 +187,11 @@ function WeekStrip({ today, scroller }: { today: ISODate; scroller: RefObject<HT
       {weeks.map((w, i) => {
         const newMonth = i === 0 || monthKey(w.from) !== monthKey(weeks[i - 1].from);
         return (
-          <button key={w.from} type="button" className="strip-week" onClick={() => jumpTo(w.from)} aria-label={`Week of ${longDate(w.from)}, ${w.on.length} events`} aria-current={at === i}>
+          <button key={w.from} type="button" className="strip-week" onClick={() => jumpTo(w.from)} aria-current={at === i}>
+            <span className="sr-only">Week of {longDate(w.from)}, {w.on.length} events</span>
             {at === i && <motion.span layoutId="strip-here" className="strip-here" transition={still ? { duration: 0 } : spring} />}
             <span className="strip-dots">{w.on.slice(0, 10).map((b) => <i key={b.id} className={b.status} />)}</span>
-            <span className="strip-label">{newMonth ? MONTHS[monthOf(w.from)].slice(0, 3) : ""}</span>
+            <span className="strip-label" aria-hidden>{newMonth ? MONTHS[monthOf(w.from)].slice(0, 3) : ""}</span>
           </button>
         );
       })}

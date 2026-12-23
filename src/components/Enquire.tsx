@@ -14,12 +14,12 @@ import { EVENT_TYPES, type EventType } from "@/lib/types";
 import DevCredit from "./DevCredit";
 import FlowGradient from "./FlowGradient";
 import Logo from "./Logo";
-import { Field, Rolling, spring } from "./ui";
+import { Field, Rolling, spring, useToday } from "./ui";
 
 export default function Enquire() {
   const data = useVenue((s) => s.data);
   const run = useVenue((s) => s.run);
-  const [today] = useState(localToday);
+  const today = useToday();
   const [type, setType] = useState<EventType>("Wedding");
   const [guests, setGuests] = useState(100);
   const [month, setMonth] = useState(() => monthKey(addDays(localToday(), 30)));
@@ -57,7 +57,7 @@ export default function Enquire() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="client">
+      <main className="client">
         <section className="client-hero">
           <FlowGradient />
           <Logo />
@@ -95,8 +95,9 @@ export default function Enquire() {
                     {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d} aria-hidden>{d}</span>)}
                     {Array.from({ length: pad }, (_, i) => <span key={`p${i}`} />)}
                     {days.map((d, i) => (
-                      <motion.button key={d.date} type="button" disabled={d.from === null} aria-pressed={date === d.date} aria-label={`${longDate(d.date)}, ${d.from === null ? "not available" : `from ${money(d.from)}`}`} onClick={() => setDate(d.date)} initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring, delay: i * 0.008 }}>
-                        <b>{dayOf(d.date)}</b><small>{d.from === null ? "" : `$${(d.from / 1000).toFixed(1)}k`}</small>
+                      <motion.button key={d.date} type="button" disabled={d.from === null} aria-pressed={date === d.date} onClick={() => setDate(d.date)} initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring, delay: i * 0.008 }}>
+                        <span className="sr-only">{longDate(d.date)}, {d.from === null ? "not available" : `from ${money(d.from)}`}</span>
+                        <b aria-hidden>{dayOf(d.date)}</b><small aria-hidden>{d.from === null ? "" : `$${(d.from / 1000).toFixed(1)}k`}</small>
                       </motion.button>
                     ))}
                   </div>
@@ -117,7 +118,7 @@ export default function Enquire() {
             )}
           </AnimatePresence>
         </section>
-      </div>
+      </main>
       <DevCredit />
     </MotionConfig>
   );

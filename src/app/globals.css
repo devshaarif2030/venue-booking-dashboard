@@ -132,7 +132,7 @@ h1 { font-weight: 400; font-size: clamp(36px, 3.3vw, 52px); line-height: 1.08; l
 .bars { display: grid; gap: 22px; margin: auto 0; padding: 18px 0 8px; }
 .bars > div { display: grid; grid-template-columns: 1fr auto; gap: 9px; }
 .bars dt { color: var(--soft); } .bars dd { font-weight: 500; font-variant-numeric: tabular-nums; }
-.bars .bar { grid-column: 1 / -1; }
+.bars dd:has(.bar) { grid-column: 1 / -1; }
 
 .months { display: flex; flex-direction: column; }
 .months-plot { position: relative; flex: 1; min-height: 210px; margin-top: 34px; border-bottom: 1px solid #cfcfcf; }
@@ -144,7 +144,7 @@ h1 { font-weight: 400; font-size: clamp(36px, 3.3vw, 52px); line-height: 1.08; l
 .months-axis { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 9px; font-size: 12px; color: var(--soft); text-align: center; }
 
 .split { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
-.week .split { padding-top: 30px; }
+.week { container-type: inline-size; } .week .split { padding-top: 30px; }
 .dots { display: flex; gap: clamp(6px, 0.8vw, 22px); align-items: end; }
 .dot-col { position: relative; display: grid; justify-items: center; gap: 7px; }
 .dot-stack { display: flex; flex-wrap: wrap-reverse; align-content: flex-start; gap: 2px; width: 48px; }
@@ -189,7 +189,7 @@ h1 { font-weight: 400; font-size: clamp(36px, 3.3vw, 52px); line-height: 1.08; l
 .task-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-main span { font-size: 13px; color: var(--soft); }
 .tag { flex: none; padding: 3px 9px; border-radius: 8px; font-size: 13px; background: #ececec; white-space: nowrap; }
-.tag.overdue, .tag.expired { background: #fde4e4; color: #a01622; }
+.tag.overdue, .tag.expired, .tag.clash { background: #fde4e4; color: #a01622; }
 .tag.expiring { background: #fff0c9; color: #704c00; }
 .tag.contest { background: #fde3ee; color: #98104c; }
 
@@ -350,6 +350,7 @@ h1 { font-weight: 400; font-size: clamp(36px, 3.3vw, 52px); line-height: 1.08; l
 .toast { display: flex; align-items: center; gap: 14px; max-width: 620px; min-height: 50px; padding: 8px 10px 8px 18px; border-radius: 16px; color: #fff; background: #151515; box-shadow: 0 16px 40px -10px rgb(0 0 0 / 0.5); pointer-events: auto; }
 .toast.bad { padding-right: 18px; background: #8f1320; }
 .toast button { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 13px; border-radius: 10px; background: rgb(255 255 255 / 0.16); }
+.credit a { display: flex; align-items: center; gap: 8px; }
 .credit { width: max-content; margin: -52px auto 18px; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 99px; font-size: 12px; color: #565d6c; background: rgb(255 255 255 / 0.8); border: 1px solid #fff; box-shadow: var(--lift); backdrop-filter: blur(14px); }
 .credit img { border-radius: 50%; } .credit b { color: var(--ink); }
 .waiting { display: flex; justify-content: center; align-items: center; gap: 9px; height: 100dvh; }
@@ -374,7 +375,7 @@ h1 { font-weight: 400; font-size: clamp(36px, 3.3vw, 52px); line-height: 1.08; l
 .cal { padding: 18px; border-radius: 22px; background: var(--card); border: 1px solid #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.07); }
 .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; } .cal h2 { font-weight: 400; font-size: 22px; letter-spacing: -0.025em; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; } .cal-grid > span { text-align: center; font-size: 13px; color: var(--soft); }
-.cal-grid button { display: grid; justify-items: center; align-content: center; min-height: 60px; border-radius: 13px; background: #fff; box-shadow: 0 0 0 1px #ebebeb inset; line-height: 1.2; transition: background 0.15s; }
+.cal-grid button { position: relative; display: grid; justify-items: center; align-content: center; min-height: 60px; border-radius: 13px; background: #fff; box-shadow: 0 0 0 1px #ebebeb inset; line-height: 1.2; transition: background 0.15s; }
 .cal-grid b { font-size: 18px; font-weight: 400; } .cal-grid small { font-size: 12px; color: var(--soft); min-height: 1.2em; }
 .cal-grid button:hover:enabled:not([aria-pressed="true"]) { background: #dfe8fb; } .cal-grid button:disabled { background: none; box-shadow: none; color: #8f8f8f; text-decoration: line-through; }
 .cal-grid button[aria-pressed="true"] { color: #fff; background: linear-gradient(100deg, #1d7bff, #2c1fd0); } .cal-grid button[aria-pressed="true"] small { color: #fff; }
@@ -384,11 +385,14 @@ h1 { font-weight: 400; font-size: clamp(36px, 3.3vw, 52px); line-height: 1.08; l
 .client ~ .credit { position: fixed; z-index: 30; right: 22px; bottom: 20px; margin: 0; }
 
 /* Narrower screens */
+@container (max-width: 480px) {
+  .week .split { flex-direction: column; align-items: stretch; gap: 40px; padding-top: 0; }
+  .week .dots { gap: 5px; } .week .dot-col { flex: 1; } .week .dot-stack { width: 100%; max-width: 48px; }
+}
 @media (max-width: 1180px) {
   .overview { grid-template-areas: "f f f f f f f f f f f f" "b b b b b b i i i i i i" "m m m m m m i i i i i i" "w w w w w w s s s s s s" "t t t t t t t t t t t t"; }
   .diary-view { grid-template-columns: 270px minmax(0, 1fr); }
   .pay-total, .pay-late { grid-column: span 6; } .pay-weeks { grid-column: 1 / -1; }
-  .dot-stack { width: 38px; }
   .top { grid-template-columns: 1fr auto; } .top nav { grid-row: 2; grid-column: 1 / -1; overflow-x: auto; scrollbar-width: none; }
 }
 @media (max-width: 820px) {
@@ -421,5 +425,5 @@ h1 { font-weight: 400; font-size: clamp(36px, 3.3vw, 52px); line-height: 1.08; l
   .client { grid-template-columns: minmax(0, 1fr); padding: 9px; } .client-hero { position: relative; top: 0; height: auto; min-height: 420px; padding: 20px; } .client-form { padding: 14px 4px 74px; } .cal { padding: 12px 9px; } .cal-grid { gap: 3px; } .cal-grid button { min-height: 52px; } .client-price { flex-direction: column; align-items: start; }
   .client ~ .credit { position: static; margin: -56px auto 16px; }
 }
-@media (max-width: 400px) { .menu, .rates { gap: 8px; } .top nav button { font-size: 12px; padding: 0 5px; } .options li { flex-wrap: wrap; } }
+@media (max-width: 400px) { .top { gap: 10px; } .logo { font-size: 18px; gap: 8px; } .client-link { padding: 0 11px; font-size: 13px; } .menu, .rates { gap: 8px; } .top nav button { font-size: 12px; padding: 0 5px; } .options li { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }

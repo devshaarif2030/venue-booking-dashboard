@@ -2,7 +2,7 @@ import type { Data } from "./actions";
 import { USUAL_MENU } from "./actions";
 import { addDays, dayOf, daysBetween, MONTHS, monthOf, weekday, type ISODate } from "./dates";
 import { parseEnquiry, USUAL_HOURS } from "./parse";
-import { agree, DEFAULT_PRICES, quote, schedule } from "./pricing";
+import { agree, DEFAULT_PRICES, quote, schedule, termsFor } from "./pricing";
 import { checkSlot } from "./slots";
 import type { Booking, Enquiry, EventType, Slot } from "./types";
 
@@ -50,6 +50,7 @@ export function demoData(today: ISODate): Data {
       ...slot, id: `b${counter}`, placed: counter, client, email: emailFor(client), type, guests, status, food, drinks,
       agreed: agree(prices, slot, food, drinks), holdUntil: null, contractSent: null, payments: [], notes: "", log: [], ...extra,
     };
+    if (b.contractSent) b.terms = termsFor(b, quote(b, prices).total);
     counter += 1;
     bookings.push(b);
     return b;

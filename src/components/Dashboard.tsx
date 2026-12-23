@@ -2,18 +2,22 @@
 
 import { AnimatePresence, motion, MotionConfig, useSpring, useTransform, useVelocity } from "motion/react";
 import { ArrowUpRight, Plus, RotateCcw, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { clock, localToday, longDate } from "@/lib/dates";
+import dynamic from "next/dynamic";
+import { useEffect } from "react";
+import { clock, longDate } from "@/lib/dates";
 import { syncTabs, useVenue } from "@/lib/store";
 import { useUi, type View } from "@/lib/ui-store";
-import Diary from "./Diary";
 import Logo from "./Logo";
 import Overview from "./Overview";
-import Panel from "./Panel";
-import Payments from "./Payments";
-import Rooms from "./Rooms";
 import { dragX, dragY } from "./useDrag";
-import { spring } from "./ui";
+import { spring, useToday } from "./ui";
+
+// The first screen loads alone. The others follow while the page is idle, so they are ready before a click.
+const load = { diary: () => import("./Diary"), payments: () => import("./Payments"), rooms: () => import("./Rooms"), panel: () => import("./Panel") };
+const Diary = dynamic(load.diary, { ssr: false });
+const Payments = dynamic(load.payments, { ssr: false });
+const Rooms = dynamic(load.rooms, { ssr: false });
+const Panel = dynamic(load.panel, { ssr: false });
 
 const VIEWS: { id: View; label: string; title: string }[] = [
   { id: "overview", label: "Overview", title: "Overview" },
@@ -27,9 +31,13 @@ export default function Dashboard() {
   const go = useUi((s) => s.go);
   const waiting = useVenue((s) => s.data.enquiries.length);
   const reset = useVenue((s) => s.reset);
-  const [today] = useState(localToday);
+  const today = useToday();
 
   useEffect(syncTabs, []);
+  useEffect(() => {
+    const t = window.setTimeout(() => Object.values(load).forEach((get) => void get()), 1500);
+    return () => window.clearTimeout(t);
+  }, []);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [view]);
 
   return (
@@ -49,6 +57,7 @@ export default function Dashboard() {
           <a className="pill client-link" href="/enquire" target="_blank" rel="noopener">Client page <ArrowUpRight size={15} aria-hidden /></a>
         </header>
 
+        <main>
         <div className="title-row">
           <div>
             <AnimatePresence mode="wait" initial={false}>
@@ -62,11 +71,12 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <main key={view}>
+        <div key={view}>
           {view === "overview" && <Overview today={today} />}
           {view === "diary" && <Diary today={today} />}
           {view === "payments" && <Payments today={today} />}
           {view === "rooms" && <Rooms today={today} />}
+        </div>
         </main>
       </div>
       <Panel today={today} />
