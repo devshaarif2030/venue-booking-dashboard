@@ -3,6 +3,7 @@ import "@fontsource-variable/geist";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://venue-booking-dashboard.vercel.app"),
   title: "Venue Booking Dashboard",
   description: "Booking dashboard for event venues: drag enquiries onto a live diary, catch double bookings, track holds and deposits.",
   authors: [{ name: "DevShaarif", url: "https://devshaarif.com" }],
