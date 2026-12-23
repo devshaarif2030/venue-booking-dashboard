@@ -60,7 +60,9 @@ export const useVenue = create<VenueStore>()(
     }),
     {
       name: STORE_KEY,
-      version: 1,
+      // Raising the version gives every visitor a fresh demo once.
+      version: 2,
+      migrate: () => undefined,
       partialize: (s) => ({ data: s.data, seededOn: s.seededOn }),
       // A demo saved weeks ago would open on a stale calendar, so it starts fresh after 14 days.
       merge: (saved, current) => {
